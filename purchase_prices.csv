@@ -1,0 +1,11 @@
+Brand,Price,Size,Volume (ml),Purchase_Price,Vendor_Number,Vendor_Name
+Coca Cola,24.99,750 ml,750,18.5,V1001,ABC Beverages Ltd
+Pepsi,23.99,750 ml,750,17.75,V1002,National Drinks Co.
+Nestle Water,9.99,1 L,1000,7.25,V1003,Pure Water Suppliers
+Lays Chips,16.99,200 g,200,12.4,V1004,Snack World Distributors
+Red Bull,42.99,250 ml,250,32.8,V1005,Energy Drinks Inc.
+Sprite,22.99,750 ml,750,16.9,V1001,ABC Beverages Ltd
+Mountain Dew,24.49,750 ml,750,18.2,V1002,National Drinks Co.
+Tropicana Juice,29.99,1 L,1000,22.75,V1006,Fresh Farms Distribution
+Oreo Biscuits,14.99,300 g,300,9.8,V1007,Sweet Treat Suppliers
+KitKat,18.99,200 g,200,11.6,V1008,Chocolate House Ltd

@@ -1,0 +1,196 @@
+import pandas as pd
+from sqlalchemy import create_engine, inspect
+
+engine = create_engine(
+    "mysql+pymysql://root:$idr%40mysql41@localhost/project_01_vendors_performance_db"
+)
+
+inspector = inspect(engine)
+tables = inspector.get_table_names()
+
+print("Tables in database:")
+print(tables)
+
+pd.set_option("display.max_columns", None)
+pd.set_option("display.width", None)
+pd.set_option("display.max_colwidth", None)
+pd.set_option("display.expand_frame_repr", False)
+for table in tables:
+    print("-" * 10, table, "-" * 10, "\nCount of records:", pd.read_sql(f"\nSELECT COUNT(*) AS count FROM {table}", engine)["count"].iloc[0])
+    print(pd.read_sql(f"\nselect * from {table} limit 5", engine))
+
+particular = pd.read_sql("\nselect * from purchases where Vendor_Number = 'V1004'", engine)
+print(particular)
+
+print(particular.groupby(['Brand', 'Purchase_Price'])[['Quantity', 'Dollars']].sum())
+
+df = pd.read_sql('select * from sales', engine)
+print(df)
+
+df = pd.read_sql("select * from vendor_invoice", engine)
+print(df)
+
+print(df['PO_Number'].unique())
+print(df.shape)
+
+df = pd.read_sql("select * from sales", engine)
+print(df.columns)
+print(df.groupby('Brand')[['Sales_Quantity', 'Sales_Dollars', 'Sales_Price']].sum())
+
+#making a final tabel with time period
+import time
+start = time.time()
+merged_table = pd.read_sql("""SELECT 
+    pp.Brand, 
+    pp.Price,
+    pp.Purchase_Price,
+    pp.Vendor_Number,
+    SUM(s.Sales_Quantity) as tot_sales_quant,
+    SUM(s.Sales_Dollars) as tot_sales_dollars,
+    SUM(s.Sales_Price) as tot_sales_price,
+    SUM(s.Excise_Tax) as tot_excise_tax,
+    SUM(vi.Quantity) as tot_purchase_quantity,
+    SUM(vi.Dollars) as tot_purchase_dollars,
+    SUM(vi.Freight) as tot_freight_cost
+FROM purchase_prices pp
+JOIN sales s 
+    ON pp.Vendor_Number = s.Vendor_Number
+    AND pp.Brand = s.Brand
+JOIN vendor_invoice vi
+    ON pp.Vendor_Number = vi.Vendor_Number
+GROUP BY pp.Brand, pp.Price, pp.Purchase_Price, pp.Vendor_Number;
+""", engine)
+print(merged_table)
+end = time.time()
+total_time = (end - start) / 60
+print(total_time)
+
+optimized_table = pd.read_sql("""
+WITH freight_summary AS (
+    SELECT
+        Vendor_Number,
+        SUM(Freight) AS tot_freight_cost
+    FROM vendor_invoice
+    GROUP BY Vendor_Number
+),
+
+purchase_summary AS (
+    SELECT
+        p.Vendor_Number,
+        p.Brand,
+        p.Purchase_Price,
+        pp.Price,
+        SUM(p.Quantity) AS tot_pur_quan,
+        SUM(p.Dollars) AS tot_pur_dollars
+    FROM purchases p
+    JOIN purchase_prices pp
+        ON p.Brand = pp.Brand
+    WHERE p.Purchase_Price > 0
+    GROUP BY
+        p.Vendor_Number,
+        p.Brand,
+        p.Purchase_Price,
+        pp.Price
+),
+
+sales_summary AS (
+    SELECT
+        Vendor_Number,
+        Brand,
+        SUM(Sales_Quantity) AS tot_sales_quant,
+        SUM(Sales_Dollars) AS tot_sales_dollars,
+        SUM(Sales_Price) AS tot_sales_price,
+        SUM(Excise_Tax) AS tot_excise_tax
+    FROM sales 
+    GROUP BY Vendor_Number, Brand
+)
+
+SELECT
+    ps.Vendor_Number,
+    ps.Brand,
+    ps.Purchase_Price,
+    ps.Price,
+    ps.tot_pur_quan,
+    ps.tot_pur_dollars,
+    ss.tot_sales_quant,
+    ss.tot_sales_dollars,
+    ss.tot_sales_price,
+    ss.tot_excise_tax,
+    fs.tot_freight_cost
+FROM purchase_summary ps
+LEFT JOIN sales_summary ss
+    ON ps.Vendor_Number = ss.Vendor_Number
+   AND ps.Brand = ss.Brand
+LEFT JOIN freight_summary fs
+    ON ps.Vendor_Number = fs.Vendor_Number
+ORDER BY ps.tot_pur_dollars DESC;
+""", engine)
+
+print(optimized_table)
+print()
+print(optimized_table.dtypes)
+print()
+print(optimized_table.isnull().sum())
+print(optimized_table['Brand'].unique())
+optimized_table['Price'] = optimized_table['Price'].astype('float64')
+print(optimized_table.dtypes)
+print(optimized_table.fillna(0, inplace = True))
+optimized_table['Brand'] = optimized_table['Brand'].str.strip()
+print(optimized_table['Brand'])
+
+#adding new columns
+optimized_table['Gross_Profit'] = optimized_table['tot_sales_dollars'] - optimized_table['tot_pur_dollars']
+
+optimized_table['Profit_Margin'] = (optimized_table['Gross_Profit'] / optimized_table['tot_sales_dollars']) *100
+
+optimized_table['Stock_Turnover'] = optimized_table['tot_sales_quant'] / optimized_table['tot_pur_quan'] 
+
+optimized_table['Sales_to_Purchase_Ratio'] = optimized_table['tot_sales_dollars'] / optimized_table['tot_pur_dollars']
+print(optimized_table) 
+
+#back to datbase
+from sqlalchemy import text
+
+with engine.begin() as conn:
+    conn.execute(text("DROP TABLE IF EXISTS optimized_table"))
+
+print("Old table removed")
+
+create_table_query = """
+CREATE TABLE optimized_table (
+    Vendor_Number VARCHAR(100),          
+    Brand  VARCHAR(100),
+    Purchase_Price  DECIMAL(15,2),
+    Price  DECIMAL(15,2),
+    tot_pur_quan  DECIMAL(15,2),
+    tot_pur_dollars  DECIMAL(15,2),
+    tot_sales_quant  DECIMAL(15,2),
+    tot_sales_dollars  DECIMAL(15,2),
+    tot_sales_price  DECIMAL(15,2),
+    tot_excise_tax  DECIMAL(15,2),
+    tot_freight_cost  DECIMAL(15,2),
+    Gross_Profit  DECIMAL(15,2),
+    Profit_Margin  DECIMAL(15,2),
+    Stock_Turnover  DECIMAL(15,2),
+    Sales_to_Purchase_Ratio DECIMAL(15,2)
+    
+);
+"""
+
+with engine.begin() as conn:
+    conn.execute(text(create_table_query))
+
+print("Table created successfully!")
+
+optimized_table.to_sql(
+    "optimized_table",
+    engine,
+    if_exists="append",
+    index=False
+)
+
+df = pd.read_sql("SELECT * FROM optimized_table", engine)
+print(df)
+print(df.shape)
+
+
