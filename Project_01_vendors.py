@@ -3,7 +3,7 @@ import mysql.connector
 conn = mysql.connector.connect(
     host="localhost",
     user="root",
-    password="$idr@mysql41",
+    password="YourPassword",
     database="project_01_vendors_performance_db"
 )
 print("Connected successfully!")
@@ -33,7 +33,7 @@ logging.error("Error message")
 import pandas as pd
 from sqlalchemy import create_engine
 
-engine = create_engine("mysql+pymysql://root:$idr%40mysql41@localhost/project_01_vendors_performance_db")
+engine = create_engine("mysql+pymysql://root:YourPassword@localhost/project_01_vendors_performance_db")
 
 df = pd.read_sql("SELECT * FROM purchases", engine)
 
