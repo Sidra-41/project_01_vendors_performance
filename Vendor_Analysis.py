@@ -8,7 +8,7 @@ import warnings
 warnings.filterwarnings("ignore")
 from sqlalchemy import create_engine, inspect
 engine = create_engine(
-    "mysql+pymysql://root:$idr%40mysql41@localhost/project_01_vendors_performance_db"
+    "mysql+pymysql://root:YourPassword@localhost/project_01_vendors_performance_db"
 )
 
 inspector = inspect(engine)
